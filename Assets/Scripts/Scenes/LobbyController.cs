@@ -1,6 +1,6 @@
-﻿using DataClasses;
-using NetworkClasses;
-using System.Collections;
+﻿using PacketTypes;
+using SocketConnection;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -9,14 +9,14 @@ using UnityEngine.UI;
 public class LobbyController : MonoBehaviour {
     public static LobbyController Instance;
 
+    [SerializeField] private InputField playerNameText;
     [SerializeField] private Text connectionText;
     [SerializeField] private ScrollRect lobbyEntriesContainer;
-    [SerializeField] private UILobbyEntry lobbyEntryPrefab;
+    [SerializeField] private LobbyEntry lobbyEntryPrefab;
 
     private bool _gameLoading;
     private bool _connecting;
-    private ServerConfig _serverConfig;
-    private List<UILobbyEntry> _lobbyEntries = new List<UILobbyEntry>();
+    private List<LobbyEntry> _lobbyEntries = new List<LobbyEntry>();
 
     void Awake()
     {
@@ -24,69 +24,40 @@ public class LobbyController : MonoBehaviour {
     }
 
 	void Start () {
-        _serverConfig = ConnectionManager.Instance.ServerConfig;
-        StartCoroutine(UpdateLobbies());
-	}
+        playerNameText.text = ConnectionManager.PlayerData.name;
 
-	IEnumerator UpdateLobbies()
-	{
-		var delay = new WaitForSeconds(_serverConfig.LobbyRefreshDelay);
+        ConnectionManager.RegisterCallback<GameListPacket>(Routes.Games, UpdateGamesList);
+        ConnectionManager.RegisterCallback<GameJoinResponse>(Routes.GameJoin, EnterGame);
 
-        while (!ConnectionManager.Instance.Connected)
+        if (ConnectionManager.Connected)
         {
-            yield return 0;
+            connectionText.text = "Status:\n<color=#00FF00>Connected</color>";
+            ConnectionManager.SendPacket(new SocketPacketBase(Routes.Games));
         }
 
-        while (true)
-		{
-            //check for lobby changes every few seconds
-            yield return GetGamesList();
-			yield return delay;
-		}
-	}
+        ConnectionManager.OnConnected += OnConnected;
+        ConnectionManager.OnDisconnected += OnDisonnected;
+        ConnectionManager.OnError += OnError;
+    }
 
-    IEnumerator GetGamesList()
+    void OnDisable()
     {
-        yield return ConnectionManager.Get<ServerResponse<List<GameStateInfo>>>(_serverConfig.Url + Endpoints.Lobbies, lobbies =>
-        {
-            for (int i = 0; i < lobbies.data.Count || i < _lobbyEntries.Count; i++)
-            {
-                if(i < lobbies.data.Count)
-                {
-                    if(i >= _lobbyEntries.Count)
-                    {
-                        _lobbyEntries.Add(Instantiate(lobbyEntryPrefab, lobbyEntriesContainer.content));
-                    }
-                    _lobbyEntries[i].gameObject.SetActive(true);
-                    _lobbyEntries[i].SetData(lobbies.data[i]);
-                }
-                else
-                {
-                    _lobbyEntries[i].gameObject.SetActive(false);
-                }
-            }
-        });
+        ConnectionManager.RemoveCallback<GameListPacket>(Routes.Games, UpdateGamesList);
+        ConnectionManager.RemoveCallback<GameJoinResponse>(Routes.GameJoin, EnterGame);
+
+        ConnectionManager.OnConnected -= OnConnected;
+        ConnectionManager.OnDisconnected -= OnDisonnected;
+        ConnectionManager.OnError -= OnError;
     }
 
     /// <summary> called from UI button </summary>
     public void Connect()
     {
-        if (_connecting) return;
+        if (_connecting || ConnectionManager.Connected) return;
         _connecting = true;
         connectionText.text = "Status:\n<color=#FFFF00>Connecting</color>";
-        
-        StartCoroutine(ConnectionManager.Instance.Connect(result =>
-        {
-            if (result)
-            {
-                connectionText.text = "Status:\n<color=#00FF00>Connected</color>";
-            }
-            else
-            {
-                connectionText.text = "Status:\n<color=#FF0000>Error</color>";
-            }
-            _connecting = false;
-        }));
+
+        ConnectionManager.Instance.Connect();
     }
 
     public void JoinGame(int lobby)
@@ -96,32 +67,76 @@ public class LobbyController : MonoBehaviour {
 
         Debug.Log("Joining lobby " + lobby);
 
-        var request = new LobbyRequest(ConnectionManager.Instance.PlayerData.id, lobby);
+        ConnectionManager.SendPacket(new GameJoinRequest(lobby));
+    }
 
-        StartCoroutine(ConnectionManager.Post<LobbyResponse>(_serverConfig.Url + Endpoints.LobbyJoin, request, res =>
+    private void EnterGame(GameJoinResponse resp)
+    {
+        if (resp.message != StatusMessage.Success)
         {
-            if (res.status != StatusMessage.Success)
-            {
-                Debug.LogError(res.status);
-                _gameLoading = false;
-                return;
-            }
+            Debug.LogError(resp.message);
+            _gameLoading = false;
+            return;
+        }
 
-            GameManager.Instance.SceneData = new GameplayData()
-            {
-                GameState = res.lobby
-            };
-
-            var load = SceneManager.LoadSceneAsync("Game");
-        }, err =>
+        GameManager.Instance.SceneData = new GameplayData()
         {
-            Debug.LogError(err);
-        }));
+            GameState = resp.game
+        };
+
+        SceneManager.LoadSceneAsync("Game");
     }
 
     /// <summary> called from Input Field </summary>
     public void UpdatePlayerName(string name)
     {
-        ConnectionManager.Instance.PlayerData.name = name;
+        ConnectionManager.PlayerData.name = name;
+        if (ConnectionManager.Connected)
+        {
+            ConnectionManager.SendPacket(new PlayerUpdatePacket(name));
+        }
+    }
+
+    private void UpdateGamesList(GameListPacket data)
+    {
+        for (int i = 0; i < data.games.Count || i < _lobbyEntries.Count; i++)
+        {
+            if (i < data.games.Count)
+            {
+                if (i >= _lobbyEntries.Count)
+                {
+                    _lobbyEntries.Add(Instantiate(lobbyEntryPrefab, lobbyEntriesContainer.content));
+                }
+                _lobbyEntries[i].gameObject.SetActive(true);
+                _lobbyEntries[i].SetData(data.games[i]);
+            }
+            else
+            {
+                _lobbyEntries[i].gameObject.SetActive(false);
+            }
+        }
+    }
+
+    private void OnConnected()
+    {
+        _connecting = false;
+        Debug.Log("Connected");
+        ConnectionManager.SendPacket(new PlayerUpdatePacket(ConnectionManager.PlayerData.name));
+        ConnectionManager.SendPacket(new SocketPacketBase(Routes.Games));
+        connectionText.text = "Status:\n<color=#00FF00>Connected</color>";
+    }
+
+    private void OnDisonnected(DisconnectReason reason)
+    {
+        _connecting = false;
+        Debug.Log("Disconnected");
+        connectionText.text = "Status:\n<color=#FF0000>Disconnected</color>";
+    }
+
+    private void OnError(Exception ex)
+    {
+        _connecting = false;
+        Debug.Log(ex);
+        connectionText.text = "Status:\n<color=#FF0000>Error</color>";
     }
 }

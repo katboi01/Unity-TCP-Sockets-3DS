@@ -11,7 +11,7 @@ PlayerSettings:
   useOnDemandResources: 0
   accelerometerFrequency: 60
   companyName: Katworks
-  productName: OnlineSample
+  productName: SocketSample
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   m_SplashScreenBackgroundColor: {r: 0.13333334, g: 0.17254902, b: 0.21176471, a: 1}
@@ -542,7 +542,7 @@ PlayerSettings:
   incrementalIl2cppBuild: {}
   additionalIl2CppArgs: 
   apiCompatibilityLevelPerPlatform:
-    N3DS: 2
+    N3DS: 1
     Standalone: 2
   m_RenderingPath: 1
   m_MobileRenderingPath: 1
@@ -608,7 +608,7 @@ PlayerSettings:
   n3dsAllocJobsNumBuckets: 8
   n3dsAllocJobsBucketSize: 64
   n3dsMaxSessions: 4
-  n3dsSocketMemK: 128
+  n3dsSocketMemK: 512
   n3dsRomFSMaxFiles: 64
   n3dsRomFSMaxDirs: 16
   n3dsSaveDataMaxFiles: 16
@@ -623,14 +623,14 @@ PlayerSettings:
   n3dsSaveDataSize: 2
   n3dsLogoStyle: 3
   n3dsDemoIndex: 1
-  n3dsTitle: OnlineSample
+  n3dsTitle: SocketSample
   n3dsProductCode: 
   n3dsApplicationId: 0xFF3FF
-  n3dsNetLibKey: 0x5987F2E6
+  n3dsNetLibKey: 0xB55BB286
   n3dsLargeAppKey: 
-  n3dsLongNamesLine1_0: Online Sample
-  n3dsLongNamesLine2_0: Online Sample
-  n3dsShortNames_0: Online
+  n3dsLongNamesLine1_0: Socket
+  n3dsLongNamesLine2_0: Sample
+  n3dsShortNames_0: SSample
   n3dsPublisherNames_0: Katworks
   n3dsLongNamesLine1_1: 
   n3dsLongNamesLine2_1: 

@@ -9,7 +9,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c438b4c3a86a9714e849f46fe5f55a03, type: 3}
-  m_Name: Server Config
+  m_Name: Network Server
   m_EditorClassIdentifier: 
-  Url: localhost:3300/3ds
-  LobbyRefreshDelay: 5
+  IP: 
+  Port: 8082
+  Url: example.com

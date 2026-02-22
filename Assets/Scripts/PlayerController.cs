@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using PacketTypes;
+using SocketConnection;
+using UnityEngine;
 
 public class PlayerController : CharacterBase
 {
@@ -8,7 +10,6 @@ public class PlayerController : CharacterBase
     Transform _projectileSource;
 
     protected float _turnSmoothness = 0.1f;
-    private int _projectileId = 0;
 
     protected override void Start()
     {
@@ -24,15 +25,10 @@ public class PlayerController : CharacterBase
         if (Input.GetKeyDown(KeyCode.Space))
         {
 #endif
-            _projectileId = (_projectileId + 1) % 100;
             var pos = _projectileSource.position;
             var vel = _projectileSource.forward * ShootSpeed;
-            ConnectionManager.Instance.NewProjectiles.Add(new DataClasses.Projectile() { 
-                position = new float[] { pos.x, pos.y, pos.z },
-                velocity = new float[] { vel.x, vel.y, vel.z },
-                owner = ConnectionManager.Instance.PlayerData.id,
-                id = _projectileId,
-            });
+            var projectile = new DataClasses.Projectile(ConnectionManager.PlayerData.id, pos, vel);
+            ConnectionManager.SendPacket(new GameProjectileSpawnPacket(projectile));
         }
     }
 

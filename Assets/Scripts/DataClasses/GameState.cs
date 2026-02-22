@@ -8,7 +8,6 @@ namespace DataClasses
         public int id;
         public int maxPlayers;
         public List<Player> players;
-        public List<Projectile> projectiles;
     }
 
     [System.Serializable]

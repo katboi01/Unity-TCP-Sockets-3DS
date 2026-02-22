@@ -2,7 +2,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-public class UILobbyEntry : MonoBehaviour {
+public class LobbyEntry : MonoBehaviour {
 
 	[SerializeField] private Text label;
 	[SerializeField] private Button button;

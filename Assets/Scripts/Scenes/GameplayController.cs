@@ -1,7 +1,7 @@
 ﻿using DataClasses;
-using NetworkClasses;
+using PacketTypes;
+using SocketConnection;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -24,7 +24,6 @@ public class GameplayController : MonoBehaviour {
     private DateTime _lastResponseTime;
     private PlayerController _player;
     private Dictionary<string, CharacterBase> _playersDict = new Dictionary<string, CharacterBase>();
-    private List<Projectile> _projectiles = new List<Projectile>();
     private bool _sceneChangeTriggered = false;
 
     void Awake()
@@ -40,16 +39,9 @@ public class GameplayController : MonoBehaviour {
                     {
                         new Player()
                         {
-                            id = "",
                             name = "Anon",
                         },
-                        new Player()
-                        {
-                            id = "1",
-                            name = "Testman",
-                        }
                     },
-                    projectiles = new List<DataClasses.Projectile>()
                 }
             };
         }
@@ -61,52 +53,34 @@ public class GameplayController : MonoBehaviour {
 
 	void Start()
 	{
-        _localPlayer = ConnectionManager.Instance.PlayerData;
+        _localPlayer = ConnectionManager.PlayerData;
         CheckIfPlayersExist(_gameplayData.GameState.players);
-        UpdateProjectiles(_gameplayData.GameState.projectiles);
-		StartCoroutine(UpdateGameplay());
-	}
 
-    IEnumerator UpdateGameplay()
+        ConnectionManager.RegisterCallback<GameStatePacket>(Routes.GameUpdate, UpdateGameplay);
+        ConnectionManager.RegisterCallback<GameProjectileSpawnPacket>(Routes.GameProjectile, SpawnProjectile);
+    }
+
+    void OnDisable()
     {
-        var delay = new WaitForSeconds(1f / 15);
-        var baseUrl = ConnectionManager.Instance.ServerConfig.Url;
-        
-        //send Post requests in a loop - player updates their position and sends requests for creation and deletion of projectiles
-        //in response, player receives the state of all objects on the server - players and projectiles, with changes from the request applied
-        while (true)
+        ConnectionManager.RemoveCallback<GameStatePacket>(Routes.GameUpdate, UpdateGameplay);
+        ConnectionManager.RemoveCallback<GameProjectileSpawnPacket>(Routes.GameProjectile, SpawnProjectile);
+    }
+
+    void FixedUpdate()
+    {
+        if (_player == null || !ConnectionManager.Connected)
         {
-            if (_player == null || !ConnectionManager.Instance.Connected){
-                yield return 0;
-                continue;
-            }
-
-            _localPlayer.position = new float[] { _player.Rb.position.x, _player.Rb.position.y, _player.Rb.position.z };
-            _localPlayer.rotation = new float[] { _player.transform.eulerAngles.x, _player.transform.eulerAngles.y, _player.transform.eulerAngles.z };
-            _localPlayer.velocity = new float[] { _player.Rb.velocity.x, _player.Rb.velocity.y, _player.Rb.velocity.z };
-
-            var projectilesToAdd = ConnectionManager.Instance.NewProjectiles.ToList();
-            var projectilesToRemove = ConnectionManager.Instance.DestroyedProjectiles.ToList();
-            var playerData = new GameUpdateRequest(_localPlayer, projectilesToAdd, projectilesToRemove, _gameplayData.GameState.id);
-            yield return ConnectionManager.Post<GameUpdateResponse>(baseUrl + Endpoints.GameplayUpdate, playerData, res =>
-            {
-                //calculating latency, unused
-                var serverTime = res.server.Time;
-                var timeDiff = serverTime - _lastResponseTime;
-                _lastResponseTime = serverTime;
-
-                //projectiles could've been added or destroyed after the request was sent, but before response was received
-                ConnectionManager.Instance.NewProjectiles = ConnectionManager.Instance.NewProjectiles.Except(projectilesToAdd).ToList();
-                ConnectionManager.Instance.DestroyedProjectiles = ConnectionManager.Instance.DestroyedProjectiles.Except(projectilesToRemove).ToList();
-
-                //update game state
-                UpdatePlayers(res.data.players);
-                UpdateProjectiles(res.data.projectiles);
-            });
-
-            //delay the next request a bit to save bandwidth (optional)
-            yield return delay;
+            return;
         }
+
+        var playerData = new GameUpdatePacket(_player.Rb);
+
+        ConnectionManager.SendPacket(playerData);
+    }
+
+    void UpdateGameplay(GameStatePacket packet)
+    {
+        UpdatePlayers(packet.game.players);
     }
 
     private void UpdatePlayers(List<Player> players)
@@ -115,7 +89,7 @@ public class GameplayController : MonoBehaviour {
         foreach(var player in players)
         {
             //do not update local player
-            if (player.id == ConnectionManager.Instance.PlayerData.id) continue;
+            if (player.id == ConnectionManager.PlayerData.id) continue;
 
             _playersDict[player.id].SetRigidbodyProperties(player.Position, player.Rotation, player.Velocity);
         }
@@ -143,35 +117,16 @@ public class GameplayController : MonoBehaviour {
     }
 
     /// <summary> Spawn missing projectiles and despawn expired </summary>
-    private void UpdateProjectiles(List<DataClasses.Projectile> projectiles)
+    private void SpawnProjectile(GameProjectileSpawnPacket packet)
     {
-        var serverProjectilesDict = projectiles.ToDictionary(p => p.owner + p.id, p => p);
-        var localProjectilesDict = _projectiles.ToDictionary(p => p.ProjectileData.owner + p.ProjectileData.id, p => p);
+        var projectileGo = Instantiate(projectilePrefab);
 
-        var projectilesNotSpawned = serverProjectilesDict.Where(p => !localProjectilesDict.ContainsKey(p.Key));
-        var projectilesNotOnServer = localProjectilesDict.Where(k => !serverProjectilesDict.ContainsKey(k.Key));
-
-        //spawn projectiles that are in server, but not local
-        foreach(var projectile in projectilesNotSpawned)
+        if (packet.projectile.owner == _localPlayer.id)
         {
-            var projectileGo = Instantiate(projectilePrefab);
-        
-            if(projectile.Value.owner == _localPlayer.id)
-            {
-                //because of delays, the projectile can spawn clipping with player
-                Physics.IgnoreCollision(projectileGo.GetComponent<Collider>(), _player.GetComponentInChildren<Collider>());
-            }
-
-            projectileGo.SetProperties(projectile.Value);
-            _projectiles.Add(projectileGo);
+            Physics.IgnoreCollision(projectileGo.GetComponent<Collider>(), _player.GetComponentInChildren<Collider>());
         }
 
-        //remove projectiles that are local, but not in server
-        foreach (var projectile in projectilesNotOnServer)
-        {
-            _projectiles.Remove(projectile.Value);
-            Destroy(projectile.Value.gameObject);
-        }
+        projectileGo.SetProperties(packet.projectile);
     }
 
     private CharacterBase SpawnPlayer(Player player)
@@ -199,20 +154,14 @@ public class GameplayController : MonoBehaviour {
         if (_sceneChangeTriggered) return;
         _sceneChangeTriggered = true;
 
-        if (!ConnectionManager.Instance.Connected)
+        if (!ConnectionManager.Connected)
         {
             SceneManager.LoadScene("Lobby");
         }
         else
         {
-            StartCoroutine(ConnectionManager.Post<LobbyResponse>(ConnectionManager.Instance.ServerConfig.Url + Endpoints.LobbyLeave, new LobbyRequest(_localPlayer.id, _gameplayData.GameState.id), res =>
-            {
-                SceneManager.LoadScene("Lobby");
-            }, err =>
-            {
-                Debug.LogError(err);
-                SceneManager.LoadScene("Lobby");
-            }));
+            ConnectionManager.SendPacket(new SocketPacketBase(Routes.GameLeave));
+            SceneManager.LoadScene("Lobby");
         }
     }
 }

@@ -14,25 +14,6 @@ public class Projectile : MonoBehaviour {
     {
     }
 
-    void Update()
-    {
-        if(lifetime > 0)
-        {
-            lifetime -= Time.deltaTime;
-            if(lifetime <= 0)
-            {
-                if (ProjectileData.owner == ConnectionManager.Instance.PlayerData.id)
-                {
-                    ConnectionManager.Instance.DestroyedProjectiles.Add(new DataClasses.Projectile()
-                    {
-                        owner = ConnectionManager.Instance.PlayerData.id,
-                        id = ProjectileData.id,
-                    });
-                }
-            }
-        }
-    }
-
     void OnCollisionEnter()
     {
         var colliders = Physics.OverlapSphere(transform.position, 6);
@@ -44,16 +25,7 @@ public class Projectile : MonoBehaviour {
                 chara.Rb.AddExplosionForce(100, transform.position, 6);
             }
         }
-        gameObject.SetActive(false);
-
-        if(ProjectileData.owner == ConnectionManager.Instance.PlayerData.id)
-        {
-            ConnectionManager.Instance.DestroyedProjectiles.Add(new DataClasses.Projectile()
-            {
-                owner = ConnectionManager.Instance.PlayerData.id,
-                id = ProjectileData.id,
-            });
-        }
+        Destroy(gameObject);
     }
 
     public void SetProperties(DataClasses.Projectile projectile)
@@ -62,5 +34,6 @@ public class Projectile : MonoBehaviour {
         transform.position = new Vector3(projectile.position[0], projectile.position[1], projectile.position[2]);
         Rb.velocity = new Vector3(projectile.velocity[0], projectile.velocity[1], projectile.velocity[2]);
         gameObject.SetActive(true);
+        Destroy(gameObject, lifetime);
     }
 }
