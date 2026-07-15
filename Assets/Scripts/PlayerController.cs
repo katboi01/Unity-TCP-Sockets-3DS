@@ -4,12 +4,10 @@ using UnityEngine;
 
 public class PlayerController : CharacterBase
 {
-    public float ShootSpeed;
+    [SerializeField] Transform _projectileSource;
+    [SerializeField] float _shootSpeed;
 
-    [SerializeField]
-    Transform _projectileSource;
-
-    protected float _turnSmoothness = 0.1f;
+    private float _respawnTimer;
 
     protected override void Start()
     {
@@ -18,6 +16,16 @@ public class PlayerController : CharacterBase
 
     protected void Update()
     {
+        if(_respawnTimer > 0)
+        {
+            _respawnTimer -= Time.deltaTime;
+            if(_respawnTimer <= 0)
+            {
+                Respawn();
+            }
+            return;
+        }
+
 #if UNITY_N3DS && !UNITY_EDITOR
         if(UnityEngine.N3DS.GamePad.GetButtonTrigger(N3dsButton.X) || UnityEngine.N3DS.GamePad.GetButtonTrigger(N3dsButton.Y) || UnityEngine.N3DS.GamePad.GetButtonTrigger(N3dsButton.A) || UnityEngine.N3DS.GamePad.GetButtonTrigger(N3dsButton.B))
         {
@@ -26,7 +34,7 @@ public class PlayerController : CharacterBase
         {
 #endif
             var pos = _projectileSource.position;
-            var vel = _projectileSource.forward * ShootSpeed;
+            var vel = _projectileSource.forward * _shootSpeed;
             var projectile = new DataClasses.Projectile(ConnectionManager.PlayerData.id, pos, vel);
             ConnectionManager.SendPacket(new GameProjectileSpawnPacket(projectile));
         }
@@ -34,12 +42,33 @@ public class PlayerController : CharacterBase
 
     protected void FixedUpdate()
     {
+        if (_isAlive)
+        {
 #if UNITY_N3DS && !UNITY_EDITOR
-        var act = UnityEngine.N3DS.GamePad.CirclePad;
+            var act = UnityEngine.N3DS.GamePad.CirclePad;
 #else
-        var act = new Vector2(Input.GetAxis("Horizontal"), Input.GetAxis("Vertical"));
+            var act = new Vector2(Input.GetAxis("Horizontal"), Input.GetAxis("Vertical"));
 #endif
+            Move(act);
+        }
 
-        Move(act);
+        if (ConnectionManager.Connected)
+        {
+            var playerData = new GameUpdatePacket(Rb, _isAlive);
+
+            ConnectionManager.SendPacket(playerData);
+        }
+    }
+
+    public override void Die()
+    {
+        base.Die();
+        _respawnTimer = 3;
+    }
+
+    public override void Respawn()
+    {
+        base.Respawn();
+        Rb.position = GameplayController.GetRespawnCoordinates();
     }
 }

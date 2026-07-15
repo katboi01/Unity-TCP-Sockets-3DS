@@ -2,11 +2,10 @@
 {
     public static class Routes
     {
-        public static string
+        public const string
             Chat = "chat",
             Connect = "connect",
             UpdateCharacter = "player/update",
-            Games = "game",
             GameUpdate = "game/update",
             GameProjectile = "game/projectile",
             GameJoin = "game/join",

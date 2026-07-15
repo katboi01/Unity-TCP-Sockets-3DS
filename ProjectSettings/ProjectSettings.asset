@@ -591,7 +591,7 @@ PlayerSettings:
   n3dsEnableAmiibo: 0
   n3dsEnableMiiverse: 0
   n3dsEnableFaceTracking: 0
-  n3dsEnableSaveDataBackup: 1
+  n3dsEnableSaveDataBackup: 0
   n3dsEnableAutoSave: 0
   n3dsEnableAutoBoot: 0
   n3dsRomFSUseCache: 1

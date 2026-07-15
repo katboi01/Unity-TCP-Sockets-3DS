@@ -21,10 +21,11 @@ public class GameplayController : MonoBehaviour {
     [SerializeField] private CharacterBase characterPrefab;
 
     private Player _localPlayer;
-    private DateTime _lastResponseTime;
     private PlayerController _player;
     private Dictionary<string, CharacterBase> _playersDict = new Dictionary<string, CharacterBase>();
     private bool _sceneChangeTriggered = false;
+
+    public static GameplayController Instance;
 
     void Awake()
 	{
@@ -66,18 +67,6 @@ public class GameplayController : MonoBehaviour {
         ConnectionManager.RemoveCallback<GameProjectileSpawnPacket>(Routes.GameProjectile, SpawnProjectile);
     }
 
-    void FixedUpdate()
-    {
-        if (_player == null || !ConnectionManager.Connected)
-        {
-            return;
-        }
-
-        var playerData = new GameUpdatePacket(_player.Rb);
-
-        ConnectionManager.SendPacket(playerData);
-    }
-
     void UpdateGameplay(GameStatePacket packet)
     {
         UpdatePlayers(packet.game.players);
@@ -91,6 +80,7 @@ public class GameplayController : MonoBehaviour {
             //do not update local player
             if (player.id == ConnectionManager.PlayerData.id) continue;
 
+            _playersDict[player.id].SetAlive(player.alive);
             _playersDict[player.id].SetRigidbodyProperties(player.Position, player.Rotation, player.Velocity);
         }
     }
@@ -121,9 +111,14 @@ public class GameplayController : MonoBehaviour {
     {
         var projectileGo = Instantiate(projectilePrefab);
 
-        if (packet.projectile.owner == _localPlayer.id)
+        CharacterBase owner;
+        if(_playersDict.TryGetValue(packet.projectile.owner, out owner))
         {
-            Physics.IgnoreCollision(projectileGo.GetComponent<Collider>(), _player.GetComponentInChildren<Collider>());
+            //disable collision with projectile owner
+            foreach (var collider in owner.GetComponentsInChildren<Collider>())
+            {
+                Physics.IgnoreCollision(projectileGo.GetComponent<Collider>(), collider);
+            }
         }
 
         projectileGo.SetProperties(packet.projectile);
@@ -137,11 +132,13 @@ public class GameplayController : MonoBehaviour {
             _player = Instantiate(playerPrefab);
             chara = _player;
             chara.SetPlayer(_localPlayer);
+            chara.Rb.position = GetRespawnCoordinates();
         }
         else
         {
             chara = Instantiate(characterPrefab);
             chara.SetPlayer(player);
+            chara.SetAlive(player.alive);
             chara.SetRigidbodyProperties(player.Position, player.Rotation, player.Velocity);
         }
 
@@ -160,8 +157,13 @@ public class GameplayController : MonoBehaviour {
         }
         else
         {
-            ConnectionManager.SendPacket(new SocketPacketBase(Routes.GameLeave));
+            ConnectionManager.SendPacket(new EmptyPacket(Routes.GameLeave));
             SceneManager.LoadScene("Lobby");
         }
+    }
+
+    public static Vector3 GetRespawnCoordinates()
+    {
+        return new Vector3(UnityEngine.Random.Range(-22f, 22f), 6, UnityEngine.Random.Range(-22f, 22f));
     }
 }

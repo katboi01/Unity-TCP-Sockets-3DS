@@ -9,10 +9,12 @@ namespace PacketTypes
     public class GameUpdatePacket : SocketPacketBase
     {
         public RigidbodyData player;
+        public bool alive;
     
-        public GameUpdatePacket(Rigidbody playerRigidbody) : base(Routes.GameUpdate)
+        public GameUpdatePacket(Rigidbody playerRigidbody, bool alive) : base(Routes.GameUpdate)
         {
             this.player = new RigidbodyData(playerRigidbody);
+            this.alive = alive;
         }
     }
 
@@ -28,32 +30,14 @@ namespace PacketTypes
     }
 
     [System.Serializable]
-    public class GameListPacket : SocketPacketBase
-    {
-        public List<GameStateInfo> games;
-    }
-
-    [System.Serializable]
     public class GameStatePacket : SocketPacketBase
     {
         public GameState game;
     }
 
     [System.Serializable]
-    public class GameJoinRequest : SocketPacketBase
-    {
-        public int id;
-    
-        public GameJoinRequest(int id) : base(Routes.GameJoin)
-        {
-            this.id = id;
-        }
-    }
-
-    [System.Serializable]
     public class GameJoinResponse : SocketPacketBase
     {
-        public StatusMessage message;
         public GameState game;
     }
 }

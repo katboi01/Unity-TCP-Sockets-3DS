@@ -1,7 +1,4 @@
 ﻿using DataClasses;
-//UMTD is used to call events from a background thread in Unity main thread
-//they cannot access objects in the scene otherwise
-using PimDeWitte.UnityMainThreadDispatcher;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -12,6 +9,11 @@ using System.Text;
 using System.Threading;
 using UnityEngine;
 using UnityEngine.Events;
+
+//UMTD is used to call events from a background thread in Unity main thread
+//they cannot access objects in the scene otherwise
+using PimDeWitte.UnityMainThreadDispatcher;
+using System.Linq;
 
 namespace SocketConnection
 {
@@ -24,7 +26,7 @@ namespace SocketConnection
     public class ConnectionManager : MonoBehaviour
     {
 
-        [SerializeField] private ServerConfig serverConfig;
+        //[SerializeField] private ServerConfig serverConfig;
 
         public static Player PlayerData { get; private set; }
 
@@ -86,42 +88,33 @@ namespace SocketConnection
         }
 
         /// <summary> Starts a background thread that connects to IP and Port from ServerConfig. Actions are called upon connecting/disconnecting </summary>
-        public void Connect()
+        public void Connect(string ipAddress, int port, string url = "")
         {
             if (Connected) return;
 
             try
             {
-                if (serverConfig == null)
+                if (string.IsNullOrEmpty(ipAddress))
                 {
-                    throw new Exception("Server Config scriptable object is not set");
-                }
-
-                string ip = serverConfig.IP;
-                if (string.IsNullOrEmpty(serverConfig.IP))
-                {
-                    if (string.IsNullOrEmpty(serverConfig.Url))
+                    if (string.IsNullOrEmpty(url))
                     {
                         throw new Exception("Server IP and URL are missing. One is required!");
                     }
 
-                    if (string.IsNullOrEmpty(ip = GetIPFromURL(serverConfig.Url)))
+                    if (string.IsNullOrEmpty(ipAddress = GetIPFromURL(url)))
                     {
                         throw new Exception("Server IP could not be retrieved from the url");
                     }
                 }
 
-                _clientReceiveThread = new Thread(() => Listen(ip, serverConfig.Port));
+                _clientReceiveThread = new Thread(() => Listen(ipAddress, port));
                 _clientReceiveThread.IsBackground = true;
                 _clientReceiveThread.Start();
             }
             catch (Exception e)
             {
                 Debug.LogError("[ConnectionManager] Error occured while connecting: " + e);
-                if (OnConnectionFail != null)
-                {
-                    UnityMainThreadDispatcher.Instance().Enqueue(() => OnConnectionFail.Invoke());
-                }
+                DispatchAction(OnConnectionFail);
             }
         }
 
@@ -163,25 +156,24 @@ namespace SocketConnection
                     catch (Exception ex)
                     {
                         Debug.LogError("[ConnectionManager] Failed to parse message: " + json + "\n" + ex);
-                        if (OnError != null)
-                        {
-                            UnityMainThreadDispatcher.Instance().Enqueue(() => OnError.Invoke(ex));
-                        }
+                        DispatchAction(OnError, ex);
                     }
                 }
                 Debug.Log("Connection closed.");
-                UnityMainThreadDispatcher.Instance().Enqueue(() => OnDisconnected.Invoke(DisconnectReason.Disconnected));
+                DispatchAction(OnDisconnected, DisconnectReason.Disconnected);
             }
             catch (IOException)
             {
                 Debug.Log("Server disconnected (IOException)");
-                UnityMainThreadDispatcher.Instance().Enqueue(() => OnDisconnected.Invoke(DisconnectReason.Error));
+                DispatchAction(OnDisconnected, DisconnectReason.Error);
             }
             catch (SocketException)
             {
                 Debug.Log("Server disconnected (SocketException)");
-                UnityMainThreadDispatcher.Instance().Enqueue(() => OnDisconnected.Invoke(DisconnectReason.Error));
+                DispatchAction(OnDisconnected, DisconnectReason.Error);
             }
+
+            _socketConnection = null;
         }
 
         /// <summary> Read specific length of stream </summary>
@@ -207,7 +199,7 @@ namespace SocketConnection
         {
             try
             {
-                IPAddress[] addresses = Dns.GetHostAddresses(serverConfig.Url);
+                IPAddress[] addresses = Dns.GetHostAddresses(url);
                 if (addresses.Length > 0)
                 {
                     Debug.Log("[ConnectionManager] IP Address: " + addresses[0].ToString());
@@ -249,10 +241,14 @@ namespace SocketConnection
         /// <summary> Called when TCP client successfully connects </summary>
         private void OnConnection(ConnectPacket packet)
         {
-            PlayerData.id = packet.id;
-            if (OnConnected != null)
+            if(packet.result != StatusMessage.Success)
             {
-                UnityMainThreadDispatcher.Instance().Enqueue(() => OnConnected.Invoke());
+                DispatchAction(OnConnectionFail);
+            }
+            else
+            {
+                PlayerData.id = packet.id;
+                DispatchAction(OnConnected);
             }
         }
 
@@ -296,12 +292,33 @@ namespace SocketConnection
         private static void InvokeRoute(string route, string data)
         {
 #if UNITY_EDITOR
-            Debug.Log("[ConnectionManager] Received: " + route + "\n" + data);
+            //exclude some routes from logs
+            var excluded_routes = new string[] { Routes.GameUpdate };
+            if(!excluded_routes.Contains(route))
+                Debug.Log("[ConnectionManager] Received: " + route + "\n" + data);
 #endif
 
             if (routes.ContainsKey(route))
             {
                 UnityMainThreadDispatcher.Instance().Enqueue(() => routes[route].Invoke(data));
+            }
+        }
+
+        /// <summary> Dispatches action to be executed on main thread (otherwise they can't access gameobjects) </summary>
+        private static void DispatchAction(Action action)
+        {
+            if (action != null)
+            {
+                UnityMainThreadDispatcher.Instance().Enqueue(() => action.Invoke());
+            }
+        }
+
+        /// <summary> Dispatches action to be executed on main thread (otherwise they can't access gameobjects) </summary>
+        private static void DispatchAction<T>(Action<T> action, T args)
+        {
+            if (action != null)
+            {
+                UnityMainThreadDispatcher.Instance().Enqueue(() => action.Invoke(args));
             }
         }
 

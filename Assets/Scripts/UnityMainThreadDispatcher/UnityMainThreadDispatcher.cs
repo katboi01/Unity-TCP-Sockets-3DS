@@ -54,41 +54,12 @@ namespace PimDeWitte.UnityMainThreadDispatcher {
 		/// </summary>
 		/// <param name="action">function that will be executed from the main thread.</param>
 		public void Enqueue(Action action)
-		{
-			Enqueue(ActionWrapper(action));
-		}
-
-		///// <summary>
-		///// Locks the queue and adds the Action to the queue, returning a Task which is completed when the action completes
-		///// </summary>
-		///// <param name="action">function that will be executed from the main thread.</param>
-		///// <returns>A Task that can be awaited until the action completes</returns>
-		//public Task EnqueueAsync(Action action)
-		//{
-		//	var tcs = new TaskCompletionSource<bool>();
-
-		//	void WrappedAction() {
-		//		try 
-		//		{
-		//			action();
-		//			tcs.TrySetResult(true);
-		//		} catch (Exception ex) 
-		//		{
-		//			tcs.TrySetException(ex);
-		//		}
-		//	}
-
-		//	Enqueue(ActionWrapper(WrappedAction));
-		//	return tcs.Task;
-		//}
-
-
-		IEnumerator ActionWrapper(Action a)
-		{
-			a();
-			yield return null;
-		}
-
+        {
+            lock (_executionQueue)
+            {
+                _executionQueue.Enqueue(action);
+            }
+        }
 
 		private static UnityMainThreadDispatcher _instance = null;
 
@@ -97,18 +68,22 @@ namespace PimDeWitte.UnityMainThreadDispatcher {
 		}
 
 		public static UnityMainThreadDispatcher Instance() {
-			if (!Exists ()) {
-				throw new Exception ("UnityMainThreadDispatcher could not find the UnityMainThreadDispatcher object. Please ensure you have added the MainThreadExecutor Prefab to your scene.");
-			}
+			if (!Exists ())
+            {
+                throw new Exception("UnityMainThreadDispatcher could not find the UnityMainThreadDispatcher object. Please ensure you have added the MainThreadExecutor Prefab to your scene.");
+            }
 			return _instance;
 		}
 
-
 		void Awake() {
-			if (_instance == null) {
-				_instance = this;
-				DontDestroyOnLoad(this.gameObject);
+			if (_instance != null && _instance != this)
+			{
+				Destroy(this.gameObject);
+				return;
 			}
+
+			_instance = this;
+			DontDestroyOnLoad(this.gameObject);
 		}
 
 		void OnDestroy() {

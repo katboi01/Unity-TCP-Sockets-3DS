@@ -3,11 +3,9 @@
 namespace DataClasses
 {
     [System.Serializable]
-    public class Projectile
+    public class Projectile : RigidbodyData
     {
         public string owner;
-        public float[] position;
-        public float[] velocity;
 
         public Projectile(string owner, Vector3 position, Vector3 velocity)
         {

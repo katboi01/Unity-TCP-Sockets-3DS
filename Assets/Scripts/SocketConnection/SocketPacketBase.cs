@@ -26,4 +26,10 @@ namespace SocketConnection
             return Encoding.UTF8.GetBytes(Json());
         }
     }
+
+    [System.Serializable]
+    public class EmptyPacket : SocketPacketBase
+    {
+        public EmptyPacket(string route) : base(route) { }
+    }
 }

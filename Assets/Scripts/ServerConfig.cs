@@ -1,5 +1,4 @@
-﻿using System.Net;
-using UnityEngine;
+﻿using UnityEngine;
 
 [CreateAssetMenu(fileName = "Server Config", menuName = "ScriptableObjects/Server Config")]
 public class ServerConfig : ScriptableObject {

@@ -1,5 +1,4 @@
-﻿using System;
-using UnityEngine;
+﻿using UnityEngine;
 
 public class Projectile : MonoBehaviour {
     public Rigidbody Rb;
@@ -14,16 +13,12 @@ public class Projectile : MonoBehaviour {
     {
     }
 
-    void OnCollisionEnter()
+    void OnCollisionEnter(Collision other)
     {
-        var colliders = Physics.OverlapSphere(transform.position, 6);
-        foreach (var collider in colliders)
+        var player = other.gameObject.GetComponent<PlayerController>();
+        if (player != null)
         {
-            var chara = collider.GetComponent<CharacterBase>();
-            if (chara != null)
-            {
-                chara.Rb.AddExplosionForce(100, transform.position, 6);
-            }
+            player.Die();
         }
         Destroy(gameObject);
     }
@@ -31,8 +26,8 @@ public class Projectile : MonoBehaviour {
     public void SetProperties(DataClasses.Projectile projectile)
     {
         this.ProjectileData = projectile;
-        transform.position = new Vector3(projectile.position[0], projectile.position[1], projectile.position[2]);
-        Rb.velocity = new Vector3(projectile.velocity[0], projectile.velocity[1], projectile.velocity[2]);
+        transform.position = projectile.Position;
+        Rb.velocity = projectile.Velocity;
         gameObject.SetActive(true);
         Destroy(gameObject, lifetime);
     }
